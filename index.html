@@ -20,6 +20,8 @@ h1{font-size:20px;margin:16px 0 8px}
 .card{background:#fff;border-radius:14px;padding:14px;margin:10px 0;box-shadow:0 1px 3px #0002}
 select{width:100%;font-size:18px;padding:12px;border:1px solid #ccd;border-radius:10px;background:#fff}
 input[type=text],input[type=tel]{width:100%;font-size:18px;padding:12px;border:1px solid #ccd;border-radius:10px;direction:ltr;text-align:left}
+textarea{width:100%;font-size:18px;padding:12px;border:1px solid #ccd;border-radius:10px;font-family:inherit}
+#sirform label,#sirform textarea{direction:rtl;text-align:right}
 button,.btn{display:inline-block;font-size:16px;padding:11px 16px;border:0;border-radius:10px;background:#e60000;color:#fff;margin:4px 0;text-decoration:none;font-family:inherit}
 button.sec,.btn.sec{background:#e6e6ec;color:#1b1b1f}
 button.del{background:#fff;color:#c00;border:1px solid #c00}
@@ -45,6 +47,15 @@ label{display:block;margin:8px 0 4px;font-size:15px}
   <div id="sugs"></div>
   <button id="go">Search</button>
   <div id="msg" class="muted"></div>
+</div>
+
+<div class="card">
+  <b>Quick guard entry</b>
+  <label>Site code</label><input id="qcode" type="text" autocapitalize="characters" autocomplete="off">
+  <label>Guard name</label><input id="qname" type="text">
+  <label>Phone</label><input id="qphone" type="tel">
+  <label>Salary</label><input id="qsal" type="text" inputmode="decimal">
+  <button id="qsave">Save</button> <span id="qmsg" class="muted"></span>
 </div>
 
 <div id="bbanner" class="card hide" style="background:#fff3cd;border:1px solid #e0c36a">⚠ <span id="btext"></span> <button id="bgo" class="sec">Back up now</button></div>
@@ -74,6 +85,8 @@ label{display:block;margin:8px 0 4px;font-size:15px}
     <b>Site details</b>
     <label>Site type</label>
     <select id="stype"><option value="">Not set</option><option>Greenfield</option><option>Rooftop</option></select>
+    <label>Site address</label>
+    <textarea id="saddr" rows="2" style="direction:rtl;text-align:right"></textarea>
     <button id="tsave">Save</button> <span id="tmsg" class="muted"></span>
   </div>
 
@@ -86,12 +99,30 @@ label{display:block;margin:8px 0 4px;font-size:15px}
       <label>Name</label><input id="g1name" type="text">
       <label>Phone 1</label><input id="g1p1" type="tel">
       <label>Phone 2</label><input id="g1p2" type="tel">
+      <label>Salary</label><input id="g1sal" type="text" inputmode="decimal">
       <div class="muted" style="margin-top:10px"><b>Guard 2 (optional)</b></div>
       <label>Name</label><input id="g2name" type="text">
       <label>Phone 1</label><input id="g2p1" type="tel">
       <label>Phone 2</label><input id="g2p2" type="tel">
+      <label>Salary</label><input id="g2sal" type="text" inputmode="decimal">
     </div>
     <button id="gsave">Save</button> <span id="gmsg" class="muted"></span>
+  </div>
+
+  <div class="card">
+    <b>SIR (theft report)</b>
+    <div style="margin-top:6px"><button id="sirnew">New report</button> <span id="sirmsg" class="muted"></span></div>
+    <div id="sirlist"></div>
+    <div id="sirform" class="hide">
+      <div class="muted" id="sirauto" style="margin:6px 0"></div>
+      <label>إسم الحارس</label><textarea id="sirguard" rows="1"></textarea>
+      <label>عنوان الموقع</label><textarea id="siraddr" rows="2"></textarea>
+      <label>المسروقات</label><textarea id="sirstolen" rows="2"></textarea>
+      <label>الأحداث</label><textarea id="sirevents" rows="3"></textarea>
+      <label>الإجراءات التي تم اتخاذها</label><textarea id="siractions" rows="3"></textarea>
+      <button id="sircopy">Copy report text</button>
+      <button id="sirsave" class="sec">Save report</button>
+    </div>
   </div>
 </div>
 
@@ -107,11 +138,15 @@ label{display:block;margin:8px 0 4px;font-size:15px}
   <div class="muted" id="bstat"></div>
   <div class="muted" id="pstat"></div>
   <div class="muted" id="qstat"></div>
-  <button id="bprep">Save backup</button>
-  <button id="bshare" class="hide">Save to Files / Share</button>
-  <label class="btn sec">Restore backup<input id="brest" type="file" accept=".json,application/json,*/*" class="hide"></label>
+  <div class="row">
+    <button id="bprep">Save backup</button>
+    <button id="bexp" class="sec">Save and Export backup</button>
+  </div>
+  <button id="bshare" class="hide">Save to Files</button>
+  <label class="btn sec">Import backup<input id="brest" type="file" accept=".json,application/json,*/*" class="hide"></label>
   <div id="bmsg" class="muted"></div>
-  <div class="muted">The backup is one file with all sites, photos, guard details and bookmarks. Keep it in Files. Restoring merges it into this phone.</div>
+  <div class="muted">The backup is one file with all sites, photos, guard details, SIR reports and bookmarks. Keep it in Files. Importing merges it into this phone.</div>
+  <div class="muted" style="margin-top:6px">Hand over to a colleague: send them the file from Save and Export backup; they add it here with Import backup. Their own data stays; sites with the same code are updated.</div>
 </div>
 
 <div id="viewer" class="hide">
@@ -127,11 +162,12 @@ const norm=s=>String(s||"").trim().toUpperCase();
 // ---- IndexedDB (data stays on this device) ----
 let db;
 function openDB(){return new Promise((res,rej)=>{
-  const r=indexedDB.open("sites",1);
+  const r=indexedDB.open("sites",2);
   r.onupgradeneeded=()=>{const d=r.result;
-    d.createObjectStore("sites",{keyPath:"code"});
-    d.createObjectStore("photos",{keyPath:"id",autoIncrement:true}).createIndex("code","code");
-    d.createObjectStore("guards",{keyPath:"code"});};
+    if(!d.objectStoreNames.contains("sites"))d.createObjectStore("sites",{keyPath:"code"});
+    if(!d.objectStoreNames.contains("photos"))d.createObjectStore("photos",{keyPath:"id",autoIncrement:true}).createIndex("code","code");
+    if(!d.objectStoreNames.contains("guards"))d.createObjectStore("guards",{keyPath:"code"});
+    if(!d.objectStoreNames.contains("sirs"))d.createObjectStore("sirs",{keyPath:"id",autoIncrement:true}).createIndex("code","code");};
   r.onsuccess=()=>{db=r.result;res()};r.onerror=()=>rej(r.error);});}
 const tx=(st,mode="readonly")=>db.transaction(st,mode).objectStore(st);
 const rq=r=>new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
@@ -220,14 +256,16 @@ async function show(code){
   const tv=g.type||"";
   if(tv&&!["Greenfield","Rooftop"].includes(tv)){const o=document.createElement("option");o.value=tv;o.textContent=tv+" (old)";o.dataset.legacy="1";tsel.appendChild(o);}
   tsel.value=tv;
+  $("saddr").value=g.address||"";
   $("gstate").value=g.has===true?"yes":g.has===false?"no":"";
   const g1=g.g1||{name:g.name||"",phone1:g.phone||"",phone2:g.phone2||""};
   const g2=g.g2||{};
-  $("g1name").value=g1.name||"";$("g1p1").value=g1.phone1||"";$("g1p2").value=g1.phone2||"";
-  $("g2name").value=g2.name||"";$("g2p1").value=g2.phone1||"";$("g2p2").value=g2.phone2||"";
+  $("g1name").value=g1.name||"";$("g1p1").value=g1.phone1||"";$("g1p2").value=g1.phone2||"";$("g1sal").value=g1.salary||"";
+  $("g2name").value=g2.name||"";$("g2p1").value=g2.phone1||"";$("g2p2").value=g2.phone2||"";$("g2sal").value=g2.salary||"";
   $("gfields").classList.toggle("hide",$("gstate").value!=="yes");
   setStar(!!g.fav);
-  $("gmsg").textContent="";$("tmsg").textContent="";
+  $("gmsg").textContent="";$("tmsg").textContent="";$("sirmsg").textContent="";
+  $("sirform").classList.add("hide");sirAuto=null;await renderSirs();
 }
 async function renderPhotos(){
   curUrls.forEach(u=>URL.revokeObjectURL(u));curUrls=[];
@@ -306,15 +344,67 @@ async function renderFavs(){
 $("gsave").onclick=async()=>{
   if(!cur)return;
   const v=$("gstate").value,on=v==="yes";
-  const gp=(n,a,b)=>({name:on?$(n).value.trim():"",phone1:on?$(a).value.trim():"",phone2:on?$(b).value.trim():""});
+  const gp=(n,a,b,s)=>({name:on?$(n).value.trim():"",phone1:on?$(a).value.trim():"",phone2:on?$(b).value.trim():"",salary:on?$(s).value.trim():""});
   await saveMeta({has:on?true:v==="no"?false:null,
     name:"",phone:"",phone2:"",
-    g1:gp("g1name","g1p1","g1p2"),g2:gp("g2name","g2p1","g2p2")});
+    g1:gp("g1name","g1p1","g1p2","g1sal"),g2:gp("g2name","g2p1","g2p2","g2sal")});
   $("gmsg").textContent="Saved \u2713";};
 $("tsave").onclick=async()=>{
   if(!cur)return;
-  await saveMeta({type:$("stype").value});
+  await saveMeta({type:$("stype").value,address:$("saddr").value.trim()});
   $("tmsg").textContent="Saved \u2713";};
+// ---- SIR theft reports ----
+let sirAuto=null;
+function sirText(r){return "حادث سرقة\nكود الموقع: "+r.code+"\nإسم الحارس: "+(r.guard||"")+"\nعنوان الموقع: "+(r.address||"")+"\nالمسروقات: "+r.stolen+"\nالأحداث: "+r.events+"\nالإجراءات التي تم اتخاذها: "+r.actions;}
+async function copyText(t,ok){
+  try{await navigator.clipboard.writeText(t);}
+  catch(e){const ta=document.createElement("textarea");ta.value=t;document.body.appendChild(ta);ta.select();try{document.execCommand("copy");}catch(_){}ta.remove();}
+  ok();
+}
+function sirDraft(){return Object.assign({},sirAuto,{guard:$("sirguard").value.trim(),address:$("siraddr").value.trim(),stolen:$("sirstolen").value.trim(),events:$("sirevents").value.trim(),actions:$("siractions").value.trim()});}
+$("sirnew").onclick=async()=>{
+  if(!cur)return;
+  const g=await get("guards",cur)||{};
+  const g1=g.g1||{name:g.name||""};
+  sirAuto={code:cur};
+  $("sirauto").textContent="Site: "+cur;
+  $("sirguard").value=g1.name||"";
+  $("siraddr").value=g.address||"";
+  $("sirstolen").value="";$("sirevents").value="";$("siractions").value="";
+  $("sirform").classList.remove("hide");$("sirmsg").textContent="";
+};
+$("sircopy").onclick=()=>{if(!sirAuto)return;copyText(sirText(sirDraft()),()=>{$("sirmsg").textContent="Copied \u2713";});};
+$("sirsave").onclick=async()=>{
+  if(!sirAuto)return;
+  const r=Object.assign(sirDraft(),{ts:Date.now()});
+  await rq(tx("sirs","readwrite").add(r));
+  $("sirform").classList.add("hide");sirAuto=null;
+  await renderSirs();$("sirmsg").textContent="Saved \u2713";
+};
+async function renderSirs(){
+  const box=$("sirlist");box.innerHTML="";
+  if(!cur)return;
+  const rs=(await rq(tx("sirs").index("code").getAll(cur))).sort((a,b)=>b.ts-a.ts);
+  rs.forEach(r=>{
+    const d=document.createElement("div");d.className="row";d.style.alignItems="center";d.style.marginTop="6px";
+    const s=document.createElement("span");s.className="muted";s.textContent=fmtTs(r.ts);
+    const c=document.createElement("button");c.className="sec";c.textContent="Copy";
+    c.onclick=()=>copyText(sirText(r),()=>{$("sirmsg").textContent="Copied \u2713";});
+    const x=document.createElement("button");x.className="del";x.textContent="Delete";
+    x.onclick=async()=>{if(!confirm("Delete this report? This cannot be undone."))return;await rq(tx("sirs","readwrite").delete(r.id));renderSirs();};
+    d.appendChild(s);d.appendChild(c);d.appendChild(x);box.appendChild(d);});
+}
+$("qsave").onclick=async()=>{
+  const code=norm($("qcode").value);
+  if(!code){$("qmsg").textContent="Enter the site code first.";return;}
+  const old=await get("guards",code)||{code};
+  const g1=Object.assign({},old.g1||{},{name:$("qname").value.trim(),phone1:$("qphone").value.trim(),salary:$("qsal").value.trim()});
+  await rq(tx("guards","readwrite").put(Object.assign({},old,{code,has:true,name:"",phone:"",phone2:"",g1})));
+  $("qmsg").textContent="Saved \u2713 "+code;
+  $("qcode").value="";$("qname").value="";$("qphone").value="";$("qsal").value="";
+  $("qcode").focus();
+  if(cur===code)show(code);
+};
 $("go").onclick=()=>show($("code").value);
 $("code").onkeydown=e=>{if(e.key==="Enter")show($("code").value);};
 $("code").oninput=async()=>{
@@ -334,37 +424,43 @@ const b64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r
 let backupFile=null;
 function lastB(){try{return localStorage.getItem("lastBackup");}catch(e){return null;}}
 function showB(){const t=lastB();$("bstat").textContent=t?"Last backup: "+new Date(+t).toLocaleString():"No backup saved yet.";}
-$("bprep").onclick=async()=>{
+async function prepBackup(){
   $("bmsg").textContent="Preparing\u2026";$("bshare").classList.add("hide");
   try{
-    const sites=await all("sites"),guards=await all("guards"),photos=await all("photos");
-    const parts=['{"app":"vodafone-sites","version":3,"created":'+Date.now()+',"sites":'+JSON.stringify(sites)+',"guards":'+JSON.stringify(guards)+',"photos":['];
+    const sites=await all("sites"),guards=await all("guards"),photos=await all("photos"),sirs=await all("sirs");
+    const parts=['{"app":"vodafone-sites","version":3,"created":'+Date.now()+',"sites":'+JSON.stringify(sites)+',"guards":'+JSON.stringify(guards)+',"sirs":'+JSON.stringify(sirs)+',"photos":['];
     for(let i=0;i<photos.length;i++){const p=photos[i];
       parts.push((i?",":"")+JSON.stringify({code:p.code,ts:p.ts,type:p.type||p.blob.type,data:await b64(p.blob)}));}
     parts.push("]}");
     const d=new Date().toISOString().slice(0,10);
     backupFile=new File(parts,"vodafone-sites-backup-"+d+".json",{type:"application/json"});
-    $("bmsg").textContent="Ready: "+sites.length+" sites, "+photos.length+" photos, "+guards.length+" site records ("+(backupFile.size/1048576).toFixed(1)+" MB). Tap Save to Files / Share.";
-    $("bshare").classList.remove("hide");
-  }catch(e){$("bmsg").textContent="Backup failed: "+e.message;}
-};
-$("bshare").onclick=async()=>{
+    $("bmsg").textContent="Ready: "+sites.length+" sites, "+photos.length+" photos, "+guards.length+" site records, "+sirs.length+" reports ("+(backupFile.size/1048576).toFixed(1)+" MB).";
+    return backupFile;
+  }catch(e){$("bmsg").textContent="Backup failed: "+e.message;return null;}
+}
+async function shareBackup(){
   if(!backupFile)return;
   try{
     if(navigator.canShare&&navigator.canShare({files:[backupFile]})){await navigator.share({files:[backupFile],title:"Vodafone Sites backup"});}
     else{const u=URL.createObjectURL(backupFile);const a=document.createElement("a");a.href=u;a.download=backupFile.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);}
     try{localStorage.setItem("lastBackup",String(Date.now()));}catch(e){}
-    showB();checkBanner();$("bmsg").textContent="Backup handed to iOS. Choose Save to Files and check it is there.";
-  }catch(e){if(e.name!=="AbortError")$("bmsg").textContent="Could not save: "+e.message;}
+    showB();checkBanner();$("bmsg").textContent="Backup handed to the phone. Choose Save to Files and check it is there.";
+  }catch(e){if(e.name!=="AbortError"){$("bmsg").textContent="Could not share automatically, tap Save to Files.";$("bshare").classList.remove("hide");}}
+}
+$("bprep").onclick=async()=>{
+  if(await prepBackup()){$("bmsg").textContent+=" Tap Save to Files.";$("bshare").classList.remove("hide");}
 };
+$("bexp").onclick=async()=>{if(await prepBackup())await shareBackup();};
+$("bshare").onclick=shareBackup;
 $("brest").onchange=async e=>{
   const f=e.target.files[0];e.target.value="";if(!f)return;
   try{
     const j=JSON.parse(await f.text());
     if(j.app!=="vodafone-sites")throw new Error("Not a Vodafone Sites backup file");
-    if(!confirm("Restore "+(j.sites||[]).length+" sites, "+(j.photos||[]).length+" photos and "+(j.guards||[]).length+" site records into this phone? Existing items with the same code are overwritten."))return;
+    if(!confirm("Restore "+(j.sites||[]).length+" sites, "+(j.photos||[]).length+" photos, "+(j.guards||[]).length+" site records and "+(j.sirs||[]).length+" reports into this phone? Existing items with the same code are overwritten."))return;
     for(const x of j.sites||[])await rq(tx("sites","readwrite").put(x));
     for(const x of j.guards||[])await rq(tx("guards","readwrite").put(x));
+    for(const x of j.sirs||[]){const y=Object.assign({},x);delete y.id;await rq(tx("sirs","readwrite").add(y));}
     for(const p of j.photos||[]){const blob=await (await fetch(p.data)).blob();
       await rq(tx("photos","readwrite").add({code:p.code,blob,type:p.type,ts:p.ts}));}
     $("bmsg").textContent="Restored.";await stat();await renderFavs();if(cur)show(cur);
